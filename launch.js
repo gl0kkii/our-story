@@ -1,10 +1,10 @@
 // The only persisted game resource is the authenticated, encrypted bundle.
 // Object URLs point into this document and disappear on navigation.
-const version = 'ceeda66274430a4a4bd3'
+const version = 'd316bd41c82ad9b3db2f'
 const cacheName = 'our-story-private-' + version
 const bin = './game.bin?v=' + version
-const expected = '4be76eab20b41684a8b92182287e3f44e7a35967169d8d7596073948ec1c1200'
-const length = Number('23519287')
+const expected = '47f82b88a6f792970ea2a07907fada2a2f5dd8c9e664dafcb50687397af2036a'
+const length = Number('28957981')
 const bytesFor = new TextEncoder()
 let pending
 
@@ -124,7 +124,8 @@ function unpack(buffer) {
     else if (file.endsWith('.js')) js = decoder.decode(bytes)
     else if (file.endsWith('.txt')) notices.push(decoder.decode(bytes))
     else {
-      if (!['image/png', 'image/webp', 'audio/wav'].includes(type)) throw Error('format')
+      if (!['image/png', 'image/webp', 'audio/wav', 'audio/mpeg'].includes(type))
+        throw Error('format')
       // The renderer recognises anchors and palettes by the original filename.
       assets[file] = URL.createObjectURL(new Blob([bytes], { type })) + '#/' + file
     }

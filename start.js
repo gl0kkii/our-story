@@ -1,5 +1,5 @@
-import { launch, stored } from './launch.js?v=ceeda66274430a4a4bd3'
-import { shore } from './shore.js?v=ceeda66274430a4a4bd3'
+import { launch, stored } from './launch.js?v=d316bd41c82ad9b3db2f'
+import { shore } from './shore.js?v=d316bd41c82ad9b3db2f'
 
 const unmount = shore(document.getElementById('shore'))
 

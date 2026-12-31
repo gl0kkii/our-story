@@ -1,10 +1,10 @@
 // Install only this game's shell. Never intercept sibling GitHub Pages sites.
 // Shell and encrypted data use the same release ID. A new worker waits until
 // the previous game's tabs close before retiring its offline copy.
-const revision = 'ceeda66274430a4a4bd3'
+const revision = 'd316bd41c82ad9b3db2f'
 const prefix = 'our-story-private-'
 const name = prefix + revision
-const files = {"index.html":"b04f4a5ef40914d010834e58325d6b71ae6b90d3666435c02538adef4b036423","lock.css":"2a7287509b8765ea9911d12f4220869d6da975e04ae295f26973d755e7110a31","start.js":"472855b66a62aaaf6e1bbc5b092df0c45a5c0a1c0962562713ea5eb9c0f4349b","launch.js":"c92112debcff9177b79fc4919d396c21e52ad5da1f999639efed739c382f9c21","manifest.webmanifest":"c7fc12d5534319f73efb87fa4b3a15f173418ab3edc52644fad40003dd348044","icon-32.png":"81f7b4490bc64e231b462d02a0773ffeee7d5e02a07f87798dd09b37ec6ed07a","icon-180.png":"5032da76bcef1e864e9e4002cd0d68e2289763b3239edd0e16bbacb944d15a3e","icon-192.png":"7f3ee4d2412ad43dd0b33b6e04533bf4de1cf1ced5f936f00dbd3259b199aed7","icon-512.png":"b71c2fc5a01a96e5e3b0ca409152f108e0821d7a4c01ff34dc2652bbf48f9db0","shore.js":"13679af831cbba430e97283bcfb0e58a9461997686f4daa20aaaa6e2c19b3c6b","pixel.woff2":"44953058b3d676a92c8a9ede7c6e56813a297ba52ab230bb5d61db4b8bfc246f","OFL.txt":"8ed5cd9e189e30dfdb0df2d5c2771556b50e9d502d899221328c3245caf8423c"}
+const files = {"index.html":"44fe9b652d6fd48b6a13bf17675fd846296eb335e2a9f57ee541a90db1a0c4f6","lock.css":"6a732f82ef8d480cb32f82e70dc84b09b74a6b8ef25fda961f7fcec2941566cf","start.js":"f6b09cb8d61703acdecb094a30d0726f841733c304060702be25e1352b864033","launch.js":"2ff93ea5d3efc7f654a971b3f7caabc091ca85ec6a4c177a3afa403f5438a8ba","manifest.webmanifest":"c7fc12d5534319f73efb87fa4b3a15f173418ab3edc52644fad40003dd348044","icon-32.png":"81f7b4490bc64e231b462d02a0773ffeee7d5e02a07f87798dd09b37ec6ed07a","icon-180.png":"5032da76bcef1e864e9e4002cd0d68e2289763b3239edd0e16bbacb944d15a3e","icon-192.png":"7f3ee4d2412ad43dd0b33b6e04533bf4de1cf1ced5f936f00dbd3259b199aed7","icon-512.png":"b71c2fc5a01a96e5e3b0ca409152f108e0821d7a4c01ff34dc2652bbf48f9db0","shore.js":"13679af831cbba430e97283bcfb0e58a9461997686f4daa20aaaa6e2c19b3c6b","pixel.woff2":"44953058b3d676a92c8a9ede7c6e56813a297ba52ab230bb5d61db4b8bfc246f","OFL.txt":"8ed5cd9e189e30dfdb0df2d5c2771556b50e9d502d899221328c3245caf8423c"}
 const scope = self.registration.scope
 const link = (file) => new URL(file, scope).href
 const ciphertext = link('./game.bin?v=' + revision)
@@ -38,7 +38,7 @@ self.addEventListener('install', (event) => {
         const old = await caches.open(previous)
         if ((await old.keys()).some((request) => request.url.startsWith(link('game.bin?v=')))) {
           if (!(await cache.match(ciphertext)))
-            await copy(cache, ciphertext, ciphertext, '4be76eab20b41684a8b92182287e3f44e7a35967169d8d7596073948ec1c1200')
+            await copy(cache, ciphertext, ciphertext, '47f82b88a6f792970ea2a07907fada2a2f5dd8c9e664dafcb50687397af2036a')
           break
         }
       }

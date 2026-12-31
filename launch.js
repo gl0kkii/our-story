@@ -1,10 +1,10 @@
 // The only persisted game resource is the authenticated, encrypted bundle.
 // Object URLs point into this document and disappear on navigation.
-const version = 'c95d0ebeae82b220dae7'
+const version = 'beca683fc283db0a222f'
 const cacheName = 'our-story-private-' + version
 const bin = './game.bin?v=' + version
-const expected = '92e76ee7433aaa7c861867289550d0164e9c37f24aea53c401c3518a68110cf7'
-const length = Number('23517962')
+const expected = 'f4cb708b6e6b84b5cbcaea48c33403ce03f8f42af9bb395a715c9233aaf3a6a8'
+const length = Number('23517518')
 const bytesFor = new TextEncoder()
 let pending
 

@@ -1,11 +1,108 @@
+// The only persisted game resource is the authenticated, encrypted bundle.
+// Object URLs point into this document and disappear on navigation.
+const version = 'c95d0ebeae82b220dae7'
+const cacheName = 'our-story-private-' + version
+const bin = './game.bin?v=' + version
+const expected = '92e76ee7433aaa7c861867289550d0164e9c37f24aea53c401c3518a68110cf7'
+const length = Number('23517962')
+const bytesFor = new TextEncoder()
+let pending
+
+async function localCache() {
+  try {
+    return await caches.open(cacheName)
+  } catch {
+    return null
+  }
+}
+
+export async function stored() {
+  try {
+    const cache = await localCache()
+    if (!cache) return false
+    const keys = (await cache.keys()).map((key) => key.url)
+    return [bin, './index.html'].every((path) => keys.includes(new URL(path, location.href).href))
+  } catch {
+    return false
+  }
+}
+
+async function verified(bytes) {
+  if (bytes.length !== length) return false
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('') === expected
+}
+
+async function download(update) {
+  const cache = await localCache()
+  try {
+    const saved = await cache?.match(bin)
+    if (saved) {
+      const bytes = new Uint8Array(await saved.arrayBuffer())
+      if (await verified(bytes)) return bytes
+      await cache.delete(bin)
+    }
+  } catch {
+    /* A private tab or a full disk must not block online play. */
+  }
+  update('Загружаем игру…', 0)
+  const response = await fetch(bin, { cache: 'no-store', credentials: 'omit', redirect: 'error' })
+  if (!response.ok) throw Error('download')
+  let bytes
+  if (response.body) {
+    bytes = new Uint8Array(length)
+    const reader = response.body.getReader()
+    let pos = 0,
+      shown = -1
+    for (;;) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      if (pos + chunk.value.length > length) {
+        await reader.cancel()
+        throw Error('integrity')
+      }
+      bytes.set(chunk.value, pos)
+      pos += chunk.value.length
+      const pct = Math.floor((pos * 100) / length)
+      if (pct !== shown) update('Загружаем игру… ' + (shown = pct) + '%', pct)
+    }
+    if (pos !== length) throw Error('integrity')
+  } else bytes = new Uint8Array(await response.arrayBuffer())
+  if (!(await verified(bytes))) throw Error('integrity')
+  try {
+    await cache?.put(
+      bin,
+      new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }),
+    )
+  } catch {
+    /* Continue without offline support when quota is exhausted. */
+  }
+  return bytes
+}
+
 async function unlock(password, bytes) {
   const api = crypto.subtle
-  const secret = await api.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey'])
-  const key = await api.deriveKey({
-    name: 'PBKDF2', salt: bytes.subarray(0,16), iterations: 600000, hash: 'SHA-256'
-  }, secret, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+  const secret = await api.importKey('raw', bytesFor.encode(password), 'PBKDF2', false, [
+    'deriveKey',
+  ])
+  const key = await api.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: bytes.subarray(0, 16),
+      iterations: 600000,
+      hash: 'SHA-256',
+    },
+    secret,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  )
   try {
-    return await api.decrypt({name:'AES-GCM',iv:bytes.subarray(16,28)}, key, bytes.subarray(28))
+    return await api.decrypt(
+      { name: 'AES-GCM', iv: bytes.subarray(16, 28) },
+      key,
+      bytes.subarray(28),
+    )
   } catch {
     throw new Error('password')
   }
@@ -14,52 +111,78 @@ async function unlock(password, bytes) {
 function unpack(buffer) {
   const decoder = new TextDecoder()
   const size = new DataView(buffer).getUint32(0)
-  const entries = JSON.parse(decoder.decode(new Uint8Array(buffer,4,size)))
+  const entries = JSON.parse(decoder.decode(new Uint8Array(buffer, 4, size)))
   let offset = 4 + size
-  const images = {}, licenses = {}
+  const assets = Object.create(null),
+    notices = []
   let html, js, css
-  for (const [file, length] of entries) {
-    const bytes = new Uint8Array(buffer,offset,length)
-    offset += length
+  for (const [file, count, type] of entries) {
+    const bytes = new Uint8Array(buffer, offset, count)
+    offset += count
     if (file.endsWith('.html')) html = decoder.decode(bytes)
     else if (file.endsWith('.css')) css = decoder.decode(bytes)
     else if (file.endsWith('.js')) js = decoder.decode(bytes)
-    else if (file.endsWith('.txt')) licenses[file] = decoder.decode(bytes)
+    else if (file.endsWith('.txt')) notices.push(decoder.decode(bytes))
     else {
-      const type = file.endsWith('.png') ? 'image/png' : 'image/webp'
-      images[file] = URL.createObjectURL(new Blob([bytes], {type})) + '#/' + file
+      if (!['image/png', 'image/webp', 'audio/wav'].includes(type)) throw Error('format')
+      // The renderer recognises anchors and palettes by the original filename.
+      assets[file] = URL.createObjectURL(new Blob([bytes], { type })) + '#/' + file
     }
   }
-  if (offset !== buffer.byteLength || !html || !js || !css) throw new Error('format')
-  css = css.replace(/url\(\.\/(assets\/[^)]+)\)/g, (_,file) => {
-    if (!images[file]) throw new Error('image')
-    return 'url("' + images[file] + '")'
+  if (offset !== buffer.byteLength || !html || !js || !css) throw Error('format')
+  css = css.replace(/url\(\.\/(assets\/[^)]+)\)/g, (_, file) => {
+    if (!assets[file]) throw Error('image')
+    return 'url("' + assets[file] + '")'
   })
-  js = js.replace('__STORY_FILES__', () => JSON.stringify(images))
-  return { html, js, css, licenses }
+  const module = new Blob(['const __storyAssets=', JSON.stringify(assets), ';\n', js], {
+    type: 'text/javascript',
+  })
+  return { html, module, css, notices }
 }
 
-export async function launch(password, onProgress = () => {}) {
-  onProgress('Загружаем игру…')
-  const response = await fetch('./game.bin')
-  if (!response.ok) throw new Error('download')
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  onProgress('Проверяем пароль…')
+async function decrypt(password, update) {
+  update('Открываем игру…')
+  // Reuse a single download even when the first password is mistyped.
+  pending ??= download(update).catch((error) => {
+    pending = undefined
+    throw error
+  })
+  const bytes = await pending
+  update('Проверяем пароль…')
   const data = await unlock(password, bytes)
-  onProgress('Открываем игру…')
-  const { html, js, css, licenses } = unpack(data)
+  pending = undefined
+  return unpack(data)
+}
+
+export async function launch(password, update) {
+  const { html, module, css, notices } = await decrypt(password, update)
+  update('Открываем игру…')
   const page = new DOMParser().parseFromString(html, 'text/html')
-  page.head.querySelectorAll('script,link[rel=stylesheet]').forEach(node => node.remove())
+  // The game enables these controls after decoding its first artwork.
+  page.querySelectorAll('#new, #album').forEach((button) => {
+    button.disabled = true
+  })
   const style = document.createElement('style')
   style.textContent = css
-  const notices = document.createElement('template')
-  notices.id = 'licenses'
-  notices.content.textContent = Object.values(licenses).join('\n\n')
-  document.head.replaceChildren(...page.head.childNodes,style,notices)
-  document.body.replaceWith(page.body)
-  const url = URL.createObjectURL(new Blob([js], {type:'text/javascript'}))
+  const credits = document.createElement('template')
+  credits.id = 'licenses'
+  credits.content.textContent = notices.join('\n\n')
+  // Keep the manifest, iOS metadata, icon and security policy after unlock.
+  const link = document.getElementById('lock-style')
+  const lock = document.body
+  const url = URL.createObjectURL(module)
   try {
+    link.disabled = true
+    document.head.append(style, credits)
+    document.body.replaceWith(page.body)
     await import(url)
+    link.remove()
+  } catch (error) {
+    document.body.replaceWith(lock)
+    style.remove()
+    credits.remove()
+    link.disabled = false
+    throw error
   } finally {
     URL.revokeObjectURL(url)
   }
